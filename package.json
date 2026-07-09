@@ -1,0 +1,24 @@
+{
+  "name": "@rascal/auth",
+  "version": "0.1.0",
+  "description": "Jaettu OIDC-client Rascal-tuotteille (Rascal ID / Supabase OAuth 2.1, authorization code + PKCE)",
+  "type": "module",
+  "main": "index.js",
+  "module": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@supabase/supabase-js": ">=2"
+  },
+  "private": false
+}
