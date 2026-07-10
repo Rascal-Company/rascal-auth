@@ -15,6 +15,8 @@ export interface RascalAuthConfig {
   redirectUri?: () => string
   /** sessionStorage-avain PKCE-tilalle. Oletus 'rascal-oidc'. */
   storageKey?: string
+  /** Rascal ID:n origin. Oletus 'https://id.rascalai.fi'. */
+  idBaseUrl?: string
 }
 
 export interface RascalAuth {
@@ -22,6 +24,8 @@ export interface RascalAuth {
   startLogin(): Promise<void>
   /** Vaihtaa callbackin koodin sessioksi. Palauttaa { ok, error }. */
   handleCallback(search?: string): Promise<{ ok: boolean; error?: string }>
+  /** Täysi uloskirjautuminen: local signOut + ohjaus Rascal ID:n logout-reittiin. */
+  logout(): Promise<void>
 }
 
 export function createRascalAuth(config: RascalAuthConfig): RascalAuth

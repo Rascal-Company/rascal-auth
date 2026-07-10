@@ -28,7 +28,7 @@ anonyymisti CI:ssä ja Vercelissä ilman avaimia:
 import { createRascalAuth } from '@rascal/auth'
 import { supabase } from './supabase'
 
-export const { startLogin, handleCallback } = createRascalAuth({
+export const { startLogin, handleCallback, logout } = createRascalAuth({
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
   anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
   clientId: import.meta.env.VITE_OAUTH_CLIENT_ID,
@@ -45,7 +45,16 @@ const { ok, error } = await handleCallback()
 if (ok) {
   // sessio asetettu → jatka appiin
 }
+
+// Logout: täysi uloskirjautuminen (local signOut + Rascal ID:n logout).
+// HUOM: älä tee tämän jälkeen setState({user:null}) tms. joka laukaisisi
+// login-sivun auto-redirectin — navigoimme kuitenkin full-page pois.
+await logout()
 ```
+
+> **SSR-huomio (Next.js):** `logout()` on client-side (window.location). Jos
+> tuotteen logout on server action, tee siellä oma `redirect('${idBaseUrl}/logout')`
+> paikallisen signOutin jälkeen (ks. rascal-crm).
 
 ## Uuden tuotteen kytkentä (tarkistuslista)
 

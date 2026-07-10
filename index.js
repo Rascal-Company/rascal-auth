@@ -45,6 +45,7 @@ async function sha256(input) {
  *                                     asymmetrisiä JWT-avaimia)
  * @param {() => string} [config.redirectUri]  oletus origin + '/auth/callback'
  * @param {string} [config.storageKey] sessionStorage-avain PKCE-tilalle
+ * @param {string} [config.idBaseUrl]  Rascal ID:n origin (oletus id.rascalai.fi)
  */
 export function createRascalAuth(config) {
   const {
@@ -54,6 +55,7 @@ export function createRascalAuth(config) {
     supabase,
     scope = 'email profile',
     storageKey = 'rascal-oidc',
+    idBaseUrl = 'https://id.rascalai.fi',
   } = config
 
   const redirectUri =
@@ -139,5 +141,19 @@ export function createRascalAuth(config) {
     return { ok: true }
   }
 
-  return { startLogin, handleCallback }
+  // Täysi uloskirjautuminen: katkaisee tämän tuotteen session (local, ei
+  // global-storm) ja ohjaa Rascal ID:n logout-reittiin, joka katkaisee myös
+  // master-session. Full-page-navigointi → EI päivitä storea (välttää racen
+  // login-sivun auto-redirectin kanssa: älä tee setState({user:null}) tämän
+  // jälkeen, koska navigoimme kuitenkin pois).
+  async function logout() {
+    try {
+      await supabase.auth.signOut({ scope: 'local' })
+    } catch {
+      // Ei estä uloskirjautumista jos paikallinen signOut epäonnistuu.
+    }
+    window.location.assign(`${idBaseUrl}/logout`)
+  }
+
+  return { startLogin, handleCallback, logout }
 }
