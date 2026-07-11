@@ -29,3 +29,20 @@ export interface RascalAuth {
 }
 
 export function createRascalAuth(config: RascalAuthConfig): RascalAuth
+
+export interface RascalProduct {
+  slug: string
+  name: string
+  url: string
+  glyph: string
+}
+
+/** Esitystieto (nimi/URL/glyph per slug). rascal-hq mukana, mutta pääsy-portitettu. */
+export const RASCAL_PRODUCTS: Record<string, { name: string; url: string; glyph: string }>
+
+/**
+ * Palauttaa kirjautuneen käyttäjän tuotteet app-switcheriä varten — VAIN ne
+ * joihin on pääsy (organization_products). rascal-hq näkyy vain henkilöstölle.
+ * supabase = identiteetti-projektin instanssi (CRM: createAuthClient).
+ */
+export function fetchProducts(supabase: SupabaseClient): Promise<RascalProduct[]>

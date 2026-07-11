@@ -157,3 +157,58 @@ export function createRascalAuth(config) {
 
   return { startLogin, handleCallback, logout }
 }
+
+// Rascal-tuoteperheen esitystieto (nimi/URL/glyph per slug). Vain tässä mapissa
+// olevat slugit näytetään. rascal-hq (Internal) on mukana, mutta se rajautuu
+// pääsyllä: näkyy vain käyttäjille joiden orgilla on HQ-pääsy (henkilöstö),
+// ei koskaan asiakkaille.
+export const RASCAL_PRODUCTS = {
+  'rascal-ai': { name: 'Rascal AI', url: 'https://app.rascalai.fi/', glyph: 'AI' },
+  'rascal-crm': { name: 'Rascal CRM', url: 'https://crm.rascalai.fi/', glyph: 'CR' },
+  'rascal-pages': { name: 'Rascal Pages', url: 'https://app.rascalpages.fi/', glyph: 'PA' },
+  'rascal-hq': { name: 'Internal', url: 'https://internal.rascalai.fi/', glyph: 'IN' },
+}
+
+/**
+ * Hakee kirjautuneen käyttäjän tuotteet app-switcheriä varten. Palauttaa VAIN
+ * ne tuotteet joihin on pääsy (public.organization_products.is_enabled käyttäjän
+ * orgille). rascal-hq näkyy siis vain henkilöstölle.
+ *
+ * @param {object} supabase  IDENTITEETTI-projektin @supabase/supabase-js -instanssi
+ *   (sama projekti jossa org_members/products/organization_products ovat — CRM:llä
+ *   tämä on createAuthClient, ei data-client).
+ * @returns {Promise<Array<{slug,name,url,glyph}>>} pääsyssä olevat tuotteet
+ */
+export async function fetchProducts(supabase) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return []
+
+  const [membersRes, catalogRes] = await Promise.all([
+    supabase.from('org_members').select('org_id').eq('auth_user_id', user.id).eq('active', true),
+    supabase.from('products').select('id, slug').eq('is_active', true),
+  ])
+  if (membersRes.error || catalogRes.error) return []
+
+  const orgIds = (membersRes.data ?? []).map((m) => m.org_id)
+  if (!orgIds.length) return []
+
+  const opRes = await supabase
+    .from('organization_products')
+    .select('product_id')
+    .in('org_id', orgIds)
+    .eq('is_enabled', true)
+  if (opRes.error) return []
+
+  const enabledIds = new Set((opRes.data ?? []).map((r) => r.product_id))
+  const byId = new Map((catalogRes.data ?? []).map((p) => [p.id, p.slug]))
+  const enabledSlugs = new Set(
+    [...enabledIds].map((id) => byId.get(id)).filter(Boolean),
+  )
+
+  // Esitys-mapin järjestyksessä, vain pääsyssä olevat.
+  return Object.keys(RASCAL_PRODUCTS)
+    .filter((slug) => enabledSlugs.has(slug))
+    .map((slug) => ({ slug, ...RASCAL_PRODUCTS[slug] }))
+}
