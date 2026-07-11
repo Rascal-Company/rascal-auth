@@ -212,3 +212,30 @@ export async function fetchProducts(supabase) {
     .filter((slug) => enabledSlugs.has(slug))
     .map((slug) => ({ slug, ...RASCAL_PRODUCTS[slug] }))
 }
+
+/**
+ * Hakee kirjautuneen käyttäjän profiilin tilivalikkoa varten:
+ * nimi + avatar (org_members) + email (auth.users). Palauttaa null jos ei
+ * kirjautunut. supabase = identiteetti-projektin instanssi (CRM: createAuthClient).
+ *
+ * @param {object} supabase
+ * @returns {Promise<{name: string, email: string, avatarUrl: string|null}|null>}
+ */
+export async function fetchProfile(supabase) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data } = await supabase
+    .from('org_members')
+    .select('name, avatar_url')
+    .eq('auth_user_id', user.id)
+    .eq('active', true)
+    .limit(1)
+    .maybeSingle()
+  return {
+    name: data?.name ?? '',
+    email: user.email ?? '',
+    avatarUrl: data?.avatar_url ?? null,
+  }
+}

@@ -46,3 +46,12 @@ export const RASCAL_PRODUCTS: Record<string, { name: string; url: string; glyph:
  * supabase = identiteetti-projektin instanssi (CRM: createAuthClient).
  */
 export function fetchProducts(supabase: SupabaseClient): Promise<RascalProduct[]>
+
+export interface RascalProfile {
+  name: string
+  email: string
+  avatarUrl: string | null
+}
+
+/** Kirjautuneen käyttäjän profiili (nimi/email/avatar) tilivalikkoa varten. */
+export function fetchProfile(supabase: SupabaseClient): Promise<RascalProfile | null>
