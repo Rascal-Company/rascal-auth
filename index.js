@@ -215,27 +215,53 @@ export async function fetchProducts(supabase) {
 
 /**
  * Hakee kirjautuneen käyttäjän profiilin tilivalikkoa varten:
- * nimi + avatar (org_members) + email (auth.users). Palauttaa null jos ei
- * kirjautunut. supabase = identiteetti-projektin instanssi (CRM: createAuthClient).
+ * - henkilö: nimi + avatar (org_members) + email (auth.users)
+ * - yritys: nimi + logo (public.users jossa id = org_id) — jaettu asset
+ * - isOrgAdmin: onko käyttäjä org-tason owner/admin (voi vaihtaa yrityksen logon)
+ *
+ * Palauttaa null jos ei kirjautunut. supabase = identiteetti-projektin
+ * instanssi (CRM: createAuthClient).
  *
  * @param {object} supabase
- * @returns {Promise<{name: string, email: string, avatarUrl: string|null}|null>}
+ * @returns {Promise<{name: string, email: string, avatarUrl: string|null,
+ *   companyName: string, logoUrl: string|null, isOrgAdmin: boolean}|null>}
  */
 export async function fetchProfile(supabase) {
   const {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return null
-  const { data } = await supabase
+
+  const { data: member } = await supabase
     .from('org_members')
-    .select('name, avatar_url')
+    .select('name, avatar_url, org_id, role')
     .eq('auth_user_id', user.id)
     .eq('active', true)
     .limit(1)
     .maybeSingle()
+
+  // Yrityksen tiedot: org = public.users -rivi jossa id = org_id (jaettu Rascal
+  // AI:n kanssa). Logo = users.logo_url. Ei-fataali: jos rivi puuttuu, jätetään
+  // tyhjäksi.
+  let companyName = ''
+  let logoUrl = null
+  if (member?.org_id) {
+    const { data: org } = await supabase
+      .from('users')
+      .select('company_name, logo_url')
+      .eq('id', member.org_id)
+      .limit(1)
+      .maybeSingle()
+    companyName = org?.company_name ?? ''
+    logoUrl = org?.logo_url ?? null
+  }
+
   return {
-    name: data?.name ?? '',
+    name: member?.name ?? '',
     email: user.email ?? '',
-    avatarUrl: data?.avatar_url ?? null,
+    avatarUrl: member?.avatar_url ?? null,
+    companyName,
+    logoUrl,
+    isOrgAdmin: member?.role === 'owner' || member?.role === 'admin',
   }
 }

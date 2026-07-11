@@ -48,10 +48,23 @@ export const RASCAL_PRODUCTS: Record<string, { name: string; url: string; glyph:
 export function fetchProducts(supabase: SupabaseClient): Promise<RascalProduct[]>
 
 export interface RascalProfile {
+  /** Henkilön nimi (org_members.name). */
   name: string
+  /** Henkilön sähköposti (auth.users). */
   email: string
+  /** Henkilön avatar (org_members.avatar_url). */
   avatarUrl: string | null
+  /** Yrityksen nimi (public.users.company_name, org = users.id). */
+  companyName: string
+  /** Yrityksen logo (public.users.logo_url) — jaettu Rascal AI:n kanssa. */
+  logoUrl: string | null
+  /** Onko käyttäjä org-tason owner/admin (voi vaihtaa yrityksen logon). */
+  isOrgAdmin: boolean
 }
 
-/** Kirjautuneen käyttäjän profiili (nimi/email/avatar) tilivalikkoa varten. */
+/**
+ * Kirjautuneen käyttäjän profiili tilivalikkoa varten: henkilö (nimi/email/
+ * avatar) + yritys (nimi/logo) + isOrgAdmin. supabase = identiteetti-projektin
+ * instanssi (CRM: createAuthClient).
+ */
 export function fetchProfile(supabase: SupabaseClient): Promise<RascalProfile | null>
