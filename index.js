@@ -158,6 +158,110 @@ export function createRascalAuth(config) {
   return { startLogin, handleCallback, logout }
 }
 
+// Uusii OAuth-session tokenit. Rascal ID mintaa session Supabasen OAuth-
+// serverillä, jolloin sessiorivi kantaa `OAuthClientID`:tä ja GoTrue vaatii
+// jokaiselta uusimiselta täsmäävän client_id:n
+// (supabase/auth internal/tokens/service.go). supabase-js uusii legacy-
+// endpointissa `/auth/v1/token`, joka ei liitä clientiä lainkaan → 400
+// `invalid_client` → supabase-js poistaa session mistä tahansa 4xx:stä →
+// käyttäjä lentää ulos kesken työn.
+//
+// Korjaus on tehtävä SIIRTOKERROKSELLA eikä omalla ajastimella, koska
+// uusiminen laukeaa auth-js:ssä kuudesta polusta: getSession, setSession,
+// refreshSession (401-interceptori), _recoverAndRefresh (välilehti näkyviin)
+// ja kaksi auto-refresh-ajastinta. `stopAutoRefresh()` kattaisi vain kaksi.
+//
+// Käyttö tuotteessa:
+//   const supabase = createClient(url, anonKey, {
+//     global: { fetch: createRascalFetch({ supabaseUrl: url, anonKey, clientId }) },
+//   })
+//
+// @param {object} config
+// @param {string} config.supabaseUrl
+// @param {string} config.anonKey
+// @param {string} config.clientId  tuotteen oma OAuth client_id. TYHJÄ = ei
+//                                  uudelleenohjausta (beta kirjautuu suoraan
+//                                  salasanalla, eikä sillä ole OAuth-sessiota)
+// @param {typeof fetch} [config.fetch]  ketjutettava fetch, oletus globaali
+export function createRascalFetch(config) {
+  const {
+    supabaseUrl,
+    anonKey,
+    clientId,
+    fetch: upstream = (...args) => globalThis.fetch(...args),
+  } = config
+
+  const legacyTokenUrl = `${supabaseUrl}/auth/v1/token`
+
+  // auth-js lähettää rungon JSONina; OAuth-endpoint vaatii lomake-enkoodauksen.
+  function readRefreshToken(body) {
+    if (typeof body !== 'string') return null
+    try {
+      return JSON.parse(body).refresh_token || null
+    } catch {
+      return null
+    }
+  }
+
+  // GoTrue jättää userin pois OAuth-vastauksesta (oauthserver/handlers.go:
+  // "exclude user info for OAuth clients"), mutta auth-js rakentaa session
+  // suoraan rungosta → ilman tätä `session.user` jäisi nulliksi.
+  async function fetchUser(accessToken) {
+    try {
+      const res = await upstream(`${supabaseUrl}/auth/v1/user`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}`, apikey: anonKey },
+      })
+      if (!res.ok) return null
+      return await res.json()
+    } catch {
+      // Tokenit ovat jo kelvolliset; auth-js:n `hasSession` vaatii vain
+      // access_token + refresh_token + expires_in. Käyttäjä haetaan uudelleen
+      // seuraavassa kutsussa.
+      return null
+    }
+  }
+
+  return async function rascalFetch(input, init = {}) {
+    const url = typeof input === 'string' ? input : input && input.url
+
+    const isOAuthRefresh =
+      !!clientId &&
+      typeof url === 'string' &&
+      url.startsWith(legacyTokenUrl) &&
+      url.includes('grant_type=refresh_token')
+
+    if (!isOAuthRefresh) return upstream(input, init)
+
+    const refreshToken = readRefreshToken(init.body)
+    if (!refreshToken) return upstream(input, init)
+
+    const res = await upstream(`${supabaseUrl}/auth/v1/oauth/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        apikey: anonKey,
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+      }).toString(),
+    })
+
+    // Virhe palautetaan sellaisenaan, jotta auth-js näkee oikean statuksen.
+    if (!res.ok) return res
+
+    const tokens = await res.json()
+    const user = tokens.access_token ? await fetchUser(tokens.access_token) : null
+
+    return new Response(JSON.stringify(user ? { ...tokens, user } : tokens), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+}
+
 // Rascal-tuoteperheen esitystieto (nimi/URL/glyph per slug). Vain tässä mapissa
 // olevat slugit näytetään. rascal-hq (Internal) on mukana, mutta se rajautuu
 // pääsyllä: näkyy vain käyttäjille joiden orgilla on HQ-pääsy (henkilöstö),

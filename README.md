@@ -80,6 +80,51 @@ Rascal ID:ssä.
 
 - `scope` on oletuksena `email profile`. `openid` (OIDC ID-token) vaatii
   Supabasessa asymmetriset JWT-avaimet (RS256) — ei käytössä oletuksena.
-- Access token on tavallinen Supabase-JWT (RLS toimii). OAuth-refresh-tokenit
-  uusitaan `/auth/v1/oauth/token`-endpointista; jos supabase-js:n auto-refresh
-  ei riitä, lisää tuotekohtainen refresh myöhemmin.
+- Access token on tavallinen Supabase-JWT (RLS toimii).
+
+## Token-uusiminen — `createRascalFetch` (PAKOLLINEN)
+
+supabase-js:n oma auto-refresh **ei riitä eikä voi riittää**. OAuth-kulussa
+mintattu sessio kantaa GoTruessa `OAuthClientID`:tä, ja jokaisen uusimisen on
+tuotava täsmäävä `client_id`. supabase-js uusii legacy-endpointissa
+`/auth/v1/token`, joka ei liitä clientiä lainkaan:
+
+```
+POST /auth/v1/token?grant_type=refresh_token
+→ 400 invalid_client: Client authentication required for OAuth session
+```
+
+Ja koska supabase-js poistaa session **mistä tahansa 4xx:stä ilman
+uudelleenyritystä**, yksi hylätty uusiminen heittää käyttäjän ulos kesken työn.
+
+Korjaus on siirtokerroksessa, ei ajastimessa: uusiminen laukeaa auth-js:ssä
+kuudesta polusta (getSession, setSession, refreshSession, _recoverAndRefresh
+ja kaksi ajastinta), joten `stopAutoRefresh()` kattaisi vain kaksi.
+
+```js
+import { createClient } from '@supabase/supabase-js'
+import { createRascalFetch } from '@rascal/auth'
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+export const supabase = createClient(supabaseUrl, anonKey, {
+  global: {
+    fetch: createRascalFetch({
+      supabaseUrl,
+      anonKey,
+      clientId: import.meta.env.VITE_OAUTH_CLIENT_ID,
+    }),
+  },
+})
+```
+
+- `clientId` on **tuotekohtainen** — GoTrue vaatii että se täsmää session
+  clientiin, joten yhtä jaettua id:tä ei voi käyttää.
+- **Tyhjä `clientId` poistaa uudelleenohjauksen käytöstä.** Ympäristö joka
+  kirjautuu suoraan salasanalla (esim. beta) ei saa OAuth-sessiota, ja sen
+  legacy-uusiminen jää koskematta.
+- Kääre ketjutuu: jos tuotteella on jo oma fetch (retry tms.), anna se
+  `fetch`-parametrina.
+- GoTrue jättää `user`-objektin pois OAuth-vastauksesta, joten kääre hakee sen
+  erikseen ja yhdistää — muuten `session.user` olisi null.

@@ -68,3 +68,29 @@ export interface RascalProfile {
  * instanssi (CRM: createAuthClient).
  */
 export function fetchProfile(supabase: SupabaseClient): Promise<RascalProfile | null>
+
+/** Asetukset uusimisen uudelleenohjaavalle fetch-käärölle. */
+export interface RascalFetchConfig {
+  /** VITE_SUPABASE_URL — sama projekti kaikilla tuotteilla. */
+  supabaseUrl: string
+  /** VITE_SUPABASE_ANON_KEY (apikey-header). */
+  anonKey: string
+  /**
+   * Tuotteen oma OAuth client_id. GoTrue vaatii että se TÄSMÄÄ session
+   * clientiin, joten yhtä jaettua id:tä ei voi käyttää. Tyhjä arvo poistaa
+   * uudelleenohjauksen käytöstä (beta kirjautuu suoraan salasanalla).
+   */
+  clientId: string
+  /** Ketjutettava fetch, esim. tuotteen oma retry-kääre. Oletus globaali. */
+  fetch?: typeof fetch
+}
+
+/**
+ * Fetch-kääre joka ohjaa supabase-js:n token-uusimisen legacy-endpointista
+ * `/auth/v1/token` OAuth-endpointiin `/auth/v1/oauth/token` client_id:n kanssa,
+ * ja yhdistää vastaukseen `user`-kentän jonka GoTrue jättää OAuth-vastauksesta
+ * pois. Ilman tätä OAuth-kulussa mintattu sessio ei uusiudu lainkaan.
+ *
+ * Annetaan supabase-js:lle: `createClient(url, key, { global: { fetch } })`.
+ */
+export function createRascalFetch(config: RascalFetchConfig): typeof fetch
